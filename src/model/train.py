@@ -8,6 +8,7 @@ import json
 import joblib
 import pandas as pd
 
+
 from src.common import CLEAN_FILE, FEATURES, METRICS_FILE, MODEL_FILE, SAMPLE_FILE
 
 
@@ -22,14 +23,38 @@ def load_table(path=None):
 def split(table):
     """Return (train, test). Train on earlier launches, test on the most recent 20 percent."""
     # TODO: sort by Date, then cut.
-    raise NotImplementedError
-
+    ordered = table.sort_values("Date").reset_index(drop=True)
+    cut = int(len(ordered) * 0.8)
+    train = ordered.iloc[:cut].copy()
+    test = ordered.iloc[cut:].copy()
+    return train, test
 
 def build_model():
     """Return an untrained scikit-learn model that accepts the FEATURES columns."""
     # TODO: Orbit and LaunchSite are text, so encode them (OneHotEncoder inside a Pipeline).
     #       Use a fixed random_state so the same data always gives the same model.
-    raise NotImplementedError
+    from sklearn.compose import ColumnTransformer
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import OneHotEncoder
+
+    categorical_cols = ["Orbit", "LaunchSite"]
+    numeric_cols = [col for col in FEATURES if col not in categorical_cols]
+
+    preprocessor = ColumnTransformer(
+        transformers=[
+            ("cat", OneHotEncoder(handle_unknown="ignore"), categorical_cols),
+            ("num", "passthrough", numeric_cols),
+        ]
+    )
+
+    model = Pipeline(
+        steps=[
+            ("preprocessor", preprocessor),
+            ("classifier", RandomForestClassifier(n_estimators=100, random_state=42)),
+        ]
+    )
+    return model
 
 
 def evaluate(model, train, test):
@@ -39,7 +64,29 @@ def evaluate(model, train, test):
     The values must be plain Python types so they can be saved as JSON.
     """
     # TODO
-    raise NotImplementedError
+
+    from datetime import datetime, timezone
+    from sklearn.metrics import accuracy_score, confusion_matrix
+    
+    X_test = test[FEATURES]
+    y_test = test["Class"]
+    y_pred = model.predict(X_test)
+
+    majority_class = int(train["Class"].mode().iloc[0])
+    baseline_preds = [majority_class] * len(y_test)
+
+    acc = float(accuracy_score(y_test, y_pred))
+    baseline_acc = float(accuracy_score(y_test, baseline_preds))
+    cm = [[int(cell) for cell in row] for row in confusion_matrix(y_test, y_pred, labels=[0, 1])]
+
+    return {
+        "accuracy": acc,
+        "baseline_accuracy": baseline_acc,
+        "confusion_matrix": cm,
+        "n_train": int(len(train)),
+        "n_test": int(len(test)),
+        "trained_at": datetime.now(timezone.utc).isoformat(),
+    }
 
 
 def main(table_path=None, model_path=MODEL_FILE, metrics_path=METRICS_FILE):

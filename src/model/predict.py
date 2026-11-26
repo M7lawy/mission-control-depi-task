@@ -2,6 +2,8 @@
 import joblib
 import pandas as pd
 
+from pathlib import Path
+
 from src.common import FEATURES, MISSION_TO_COLUMN, MODEL_FILE
 
 
@@ -16,4 +18,11 @@ def predict(mission, model_path=MODEL_FILE):
     Raise FileNotFoundError if no model has been trained yet.
     """
     # TODO: load the saved model with joblib, then use predict_proba on mission_to_row(mission).
-    return 0.5  # stand-in: replace it in step 3
+    path = Path(model_path)
+    if not path.exists():
+        raise FileNotFoundError(f"Model file not found at {path}. Train the model first.")
+
+    model = joblib.load(path)
+    row = mission_to_row(mission)
+    proba = model.predict_proba(row)[0][1]
+    return float(proba)
