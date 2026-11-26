@@ -58,6 +58,7 @@ def create_app(model_path=MODEL_FILE, prices_path=PRICES_FILE, metrics_path=METR
             probability=probability,
             certainty=rules.certainty(probability),
             price_usd_million=expected_price,
+            price_basis="p x reused price + (1 - p) x other price",
             price_note=price_note,
         )
 
@@ -76,6 +77,48 @@ def create_app(model_path=MODEL_FILE, prices_path=PRICES_FILE, metrics_path=METR
     
 
     # TODO (step 6): the endpoints of your dashboard
+
+    @app.get("/sites")
+    def sites_endpoint():
+        df = load_launches(clean_path)
+        sites = []
+        for site_name, group in df.groupby("LaunchSite", sort=False):
+            sites.append(
+                {
+                    "name": str(site_name),
+                    "latitude": float(group["Latitude"].iloc[0]),
+                    "longitude": float(group["Longitude"].iloc[0]),
+                    "launches": int(len(group)),
+                    "landed": int(group["Class"].sum()),
+                }
+            )
+        return jsonify(sites=sites)
+
+    @app.get("/launches")
+    def launches_endpoint():
+        df = load_launches(clean_path)
+        site_filter = request.args.get("site")
+        orbit_filter = request.args.get("orbit")
+
+        if site_filter:
+            df = df[df["LaunchSite"] == site_filter]
+        if orbit_filter:
+            df = df[df["Orbit"] == orbit_filter]
+
+        launches = []
+        for _, row in df.iterrows():
+            launches.append(
+                {
+                    "date": str(row["Date"])[:10],
+                    "site": str(row["LaunchSite"]),
+                    "orbit": str(row["Orbit"]),
+                    "payload_mass_kg": float(row["PayloadMass"]),
+                    "landed": int(row["Class"]),
+                    "latitude": float(row["Latitude"]),
+                    "longitude": float(row["Longitude"]),
+                }
+            )
+        return jsonify(launches=launches)
 
     return app
 
